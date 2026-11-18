@@ -38,7 +38,7 @@ DeepSeek 的内部接口可能随版本漂移。**先看页面真实流量**：`
 
 ### 4. 拉取会话列表
 
-在页面上下文里 `evaluate_script`：从 `localStorage.userToken` 取 Bearer token，用游标分页拉全量会话（`lte_cursor.pinned=false` 和 `=true` 各拉一遍），以 blob 下载为 `ds_sessions.json`。**不要**用 evaluate_script 的 `filePath` 参数（白名单基本必拒）。
+先在工作区建 raw 目录 `raw/deepseek-<YYYYMMDD>/`（本轮所有原始 JSON 都放这里）。在页面上下文里 `evaluate_script`：从 `localStorage.userToken` 取 Bearer token，用游标分页拉全量会话（`lte_cursor.pinned=false` 和 `=true` 各拉一遍），以 blob 下载为 `ds_sessions.json`，落盘后立刻 `mv` 进 raw 目录。**不要**用 evaluate_script 的 `filePath` 参数（白名单基本必拒）。
 
 ### 5. 处理 Chrome 多文件下载授权（需要用户点一次）
 
@@ -48,7 +48,7 @@ DeepSeek 的内部接口可能随版本漂移。**先看页面真实流量**：`
 
 - **先报规模再动手**：拉完列表后告诉用户「共 N 个会话，待拉消息 M 条（新增 X + 有更新 Y），预计 ≈ M/8 × 13s」，确认后再开始分块拉取。
 - 每个会话的消息走 `GET history_messages`，在页面上下文 fetch 后整块 JSON.stringify 一次性 blob 下载。
-- **每块 ≤8 个会话**：MCP 工具 30 秒必超时，8 条 × (~1s 请求 + 0.3s 间隔) 约 12s，留足余量。超时的那块重跑即可（下载文件名冲突时 Chrome 会自动加 ` (1)` 后缀，搬运时按文件名 pattern 收割）。
+- **每块 ≤8 个会话**：MCP 工具 30 秒必超时，8 条 × (~1s 请求 + 0.3s 间隔) 约 12s，留足余量。超时的那块重跑即可（下载文件名冲突时 Chrome 会自动加 ` (1)` 后缀，搬运时按 `ds_chunk_*.json` 和 `ds_chunk_* (n).json` 两个 pattern 收割）。
 - 每块下载后立刻用 Bash 把文件 `mv` 到工作区原始数据目录（别在用户 Downloads 里堆积），并用 python 校验条数与 error 数。
 - 拉完核对：chunks 记录数 == 列表数，ids 集合一致，errors == 0。有缺失单独补拉。
 

@@ -1,5 +1,8 @@
 ---
 name: deepseek-to-obsidian
+slug: deepseek-to-obsidian
+displayName: DeepSeek 会话迁移到 Obsidian
+version: 1.0.0
 description: 把 DeepSeek 网页版（chat.deepseek.com）的全部历史会话批量导出为 Markdown 并迁移进 Obsidian vault，也支持之后增量同步新会话。当用户提到导出/迁移/备份 DeepSeek 聊天记录、把 DeepSeek 会话变成笔记、DeepSeek 记录存到本地、同步 DeepSeek 到 Obsidian 时使用——即使用户没有明确说"批量"或"Obsidian"。
 ---
 
@@ -34,7 +37,7 @@ description: 把 DeepSeek 网页版（chat.deepseek.com）的全部历史会话�
 
 ### 3. 先核实接口，再动手（重要）
 
-DeepSeek 的内部接口可能随版本漂移。**先看页面真实流量**：`list_network_requests`（filter xhr/fetch）找到会话列表接口和鉴权头，再 `get_network_request` 看请求头和响应结构。已知 2026-11 的可用版本（含 JS 模板和全部坑位说明）在 [references/deepseek-api.md](references/deepseek-api.md)，动手前必读。若现场看到的与参考文档不一致，以现场为准并相应调整模板。
+DeepSeek 的内部接口可能随版本漂移。**先看页面真实流量**：`list_network_requests`（filter xhr/fetch）找到会话列表接口和鉴权头，再 `get_network_request` 看请求头和响应结构。已知 2026-11 可用版本（含 JS 模板与坑位）在 [references/deepseek-api.md](references/deepseek-api.md)，动手前必读；现场与文档不一致时以现场为准。
 
 ### 4. 拉取会话列表
 
@@ -79,7 +82,7 @@ python3 -I <skill_dir>/scripts/convert_to_md.py <raw_dir> <vault>/DeepSeek
 - 抽查 1-2 个 md 的 frontmatter、提问/回答分节、`<details>` 思考块。
 - 抽查 `主题总结/`：主题划分合理、`../` 相对链接可达、无上轮残留的旧主题文件。
 - `open "obsidian://open?vault=<vault名>&file=<url编码的索引路径>"` 在 Obsidian 里打开索引给用户看。
-- 清理 Downloads 里遗留的 `ds_*` 文件；原始 JSON 保留在工作区 raw 目录并告知用户路径（可用于改格式重转）。
+- 清理 Downloads 遗留的 `ds_*`；原始 JSON 保留在 raw 目录并告知路径（可改格式重转）。
 - 写回状态指针 `DeepSeek/.ds-sync.json`（`raw_dir`/`last_sync`/`sessions` 三字段，点开头 Obsidian 不显示）——下轮增量靠它找回 raw 目录。
 
 ## 输出格式约定

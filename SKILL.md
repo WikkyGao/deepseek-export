@@ -30,7 +30,7 @@ description: 把 DeepSeek 网页版（chat.deepseek.com）的全部历史会话�
 
 ### 2. 打开 DeepSeek 并等登录
 
-`navigate_page` 到 `https://chat.deepseek.com/`，把页面带到前台，让用户登录（验证码/密码/微信扫码均可），用 `wait_for` 等待文本 `开启新对话` 出现（超时给足 5 分钟）。
+`navigate_page` 到 `https://chat.deepseek.com/` 并带到前台，让用户登录（验证码/密码/扫码均可），`wait_for` 等文本 `开启新对话` 出现（给足 5 分钟）。
 
 ### 3. 先核实接口，再动手（重要）
 
@@ -38,11 +38,11 @@ DeepSeek 的内部接口可能随版本漂移。**先看页面真实流量**：`
 
 ### 4. 拉取会话列表
 
-先在工作区建 raw 目录 `raw/deepseek-<YYYYMMDD>/`（本轮所有原始 JSON 都放这里）。在页面上下文里 `evaluate_script`：从 `localStorage.userToken` 取 Bearer token，用游标分页拉全量会话（`lte_cursor.pinned=false` 和 `=true` 各拉一遍），以 blob 下载为 `ds_sessions.json`，落盘后立刻 `mv` 进 raw 目录。**不要**用 evaluate_script 的 `filePath` 参数（白名单基本必拒）。
+先建 raw 目录 `raw/deepseek-<YYYYMMDD>/` 放本轮全部原始 JSON。在页面上下文里 `evaluate_script`：从 `localStorage.userToken` 取 Bearer token，用游标分页拉全量会话（`lte_cursor.pinned=false` 和 `=true` 各拉一遍），以 blob 下载为 `ds_sessions.json`，落盘后立刻 `mv` 进 raw 目录。**不要**用 evaluate_script 的 `filePath` 参数（白名单基本必拒）。
 
 ### 5. 处理 Chrome 多文件下载授权（需要用户点一次）
 
-同一站点第 2 次起的自动下载会被「下载多个文件」授权条拦住。明确告诉用户：**在弹出的 Chrome 窗口地址栏旁点「允许」**。点完会连带放行之前排队被拦的下载。用后台 Bash 轮询 `~/Downloads/ds_*.json` 检测放行。之后所有下载一路畅通，无需再干预。
+同一站点第 2 次起的自动下载会被「下载多个文件」授权条拦住。告诉用户**在 Chrome 地址栏旁点「允许」**，会连带放行排队的下载；期间后台 Bash 轮询 `~/Downloads/ds_*.json` 检测。之后一路畅通。
 
 ### 6. 分块拉取消息（避开 30s 工具超时）
 
@@ -68,10 +68,10 @@ python3 -I <skill_dir>/scripts/convert_to_md.py <raw_dir> <vault>/DeepSeek
 
 转换写入后，对 `<vault>/DeepSeek/` 下全部会话笔记做主题聚类：相似/重复的提问归并为一个主题，提炼**去重后**的结论要点，在 `DeepSeek/主题总结/` 文件夹内按主题一文件输出：
 
-- **不改任何原会话文件**——去重合并只发生在总结文件夹内，幂等迁移不被破坏
+- **不改任何原会话文件**，幂等迁移不被破坏
 - 文件夹全量重建：每次迁移/增量同步后整体重新生成，逐文件覆盖，并删掉上轮已无会话对应的旧主题文件
-- 结构：`总览.md`（入口：统计 + 主题清单 + 派生文件警告）+ 每主题一个 `<主题名>.md`，内含 2-5 条去重后要点 + 高频问题一行 + 涉及会话的相对链接（`../<会话文件名>.md`，比会话笔记多一层目录）；frontmatter `tags: [DeepSeek, MOC]`；归类有歧义的会话归 `其他.md`
-- 聚类靠 agent 语义判断（先读标题+首条问答初筛，入围会话再读全文提炼），不要用正则/脚本聚类
+- 结构：`总览.md`（入口页：统计/主题清单/派生警告）+ 每主题一个 `<主题名>.md`，含 2-5 条去重后要点 + 高频问题一行 + 会话 `../` 相对链接；frontmatter `tags: [DeepSeek, MOC]`；归类有歧义的会话归 `其他.md`
+- 聚类靠 agent 语义判断，不要用正则/脚本聚类。初筛用 Bash 一次抽全部首问（标题在文件名里）：`awk '/^## 🧑/{f=1} f&&/^## 🤖/{f=0;nextfile} f&&NF{print}' 2*.md`；入围会话再读全文提炼，单文件 >500 行只读前 80 行（要点集中在前几轮问答）
 - 该文件夹是派生物，重建覆盖的提醒已并入第 7 步确认门
 
 ### 9. 校验收尾

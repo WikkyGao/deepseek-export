@@ -1,0 +1,82 @@
+---
+name: deepseek-to-obsidian
+description: 把 DeepSeek 网页版（chat.deepseek.com）的全部历史会话批量导出为 Markdown 并迁移进 Obsidian vault，也支持之后增量同步新会话。当用户提到导出/迁移/备份 DeepSeek 聊天记录、把 DeepSeek 会话变成笔记、DeepSeek 记录存到本地、同步 DeepSeek 到 Obsidian 时使用——即使用户没有明确说"批量"或"Obsidian"。
+---
+
+# DeepSeek 会话迁移到 Obsidian
+
+把 chat.deepseek.com 的历史会话通过其内部 API 拉取为结构化 JSON，再转换成 Obsidian 友好的 Markdown。全程使用 chrome-devtools MCP 操作用户已登录的浏览器，数据只经过用户本机。
+
+## 适用场景
+
+- **首次全量迁移**：所有历史会话 → vault 新文件夹
+- **增量同步**：vault 里已有 `DeepSeek/` 文件夹，只补充新会话（转换脚本按文件名幂等覆盖，重跑即可，新的会补上；服务端已删除的会话本地会保留，可提醒用户）
+
+## 前置条件检查
+
+1. chrome-devtools MCP 工具可用（`list_pages` 能通）。不可用则让用户在 ZCode 里启用该 MCP 后重试。
+2. 系统有 `python3`（≥3.9 即可，脚本不使用 3.10+ 语法）。
+3. 用户安装了 Obsidian 且至少有一个 vault。
+
+## 流程
+
+### 1. 定位 Obsidian vault
+
+读 `~/Library/Application Support/obsidian/obsidian.json`，取 `"open": true` 的 vault 路径；有多个且不确定时问用户。在 vault 下建目标文件夹（默认 `DeepSeek/`，用户另有要求则从其要求）。
+
+### 2. 打开 DeepSeek 并等登录
+
+`navigate_page` 到 `https://chat.deepseek.com/`，把页面带到前台，让用户登录（验证码/密码/微信扫码均可），用 `wait_for` 等待文本 `开启新对话` 出现（超时给足 5 分钟）。
+
+### 3. 先核实接口，再动手（重要）
+
+DeepSeek 的内部接口可能随版本漂移。**先看页面真实流量**：`list_network_requests`（filter xhr/fetch）找到会话列表接口和鉴权头，再 `get_network_request` 看请求头和响应结构。已知 2026-11 的可用版本（含 JS 模板和全部坑位说明）在 [references/deepseek-api.md](references/deepseek-api.md)，动手前必读。若现场看到的与参考文档不一致，以现场为准并相应调整模板。
+
+### 4. 拉取会话列表
+
+在页面上下文里 `evaluate_script`：从 `localStorage.userToken` 取 Bearer token，用游标分页拉全量会话（`lte_cursor.pinned=false` 和 `=true` 各拉一遍），以 blob 下载为 `ds_sessions.json`。**不要**用 evaluate_script 的 `filePath` 参数（白名单基本必拒）。
+
+### 5. 处理 Chrome 多文件下载授权（需要用户点一次）
+
+同一站点第 2 次起的自动下载会被「下载多个文件」授权条拦住。明确告诉用户：**在弹出的 Chrome 窗口地址栏旁点「允许」**。点完会连带放行之前排队被拦的下载。用后台 Bash 轮询 `~/Downloads/ds_*.json` 检测放行。之后所有下载一路畅通，无需再干预。
+
+### 6. 分块拉取消息（避开 30s 工具超时）
+
+- 每个会话的消息走 `GET history_messages`，在页面上下文 fetch 后整块 JSON.stringify 一次性 blob 下载。
+- **每块 ≤8 个会话**：MCP 工具 30 秒必超时，8 条 × (~1s 请求 + 0.3s 间隔) 约 12s，留足余量。超时的那块重跑即可（下载文件名冲突时 Chrome 会自动加 ` (1)` 后缀，搬运时按文件名 pattern 收割）。
+- 每块下载后立刻用 Bash 把文件 `mv` 到工作区原始数据目录（别在用户 Downloads 里堆积），并用 python 校验条数与 error 数。
+- 拉完核对：chunks 记录数 == 列表数，ids 集合一致，errors == 0。有缺失单独补拉。
+
+### 7. 转换写入 Obsidian
+
+用本 skill 自带脚本（**必须加 `-I`** 运行，这是本环境的安全要求）：
+
+```bash
+python3 -I <skill_dir>/scripts/convert_to_md.py <raw_dir> <vault>/DeepSeek
+```
+
+输出：`YYYY-MM-DD 标题.md`（按首条提问时间命名、同名自动加序号）+ `DeepSeek会话索引.md`。格式细节见脚本头部 docstring。
+
+### 8. 校验收尾
+
+- 抽查 1-2 个 md 的 frontmatter、提问/回答分节、`<details>` 思考块。
+- `open "obsidian://open?vault=<vault名>&file=<url编码的索引路径>"` 在 Obsidian 里打开索引给用户看。
+- 清理 Downloads 里遗留的 `ds_*` 文件；原始 JSON 保留在工作区 raw 目录并告知用户路径（可用于改格式重转）。
+
+## 输出格式约定
+
+- Frontmatter：`title` / `source`（原会话 URL，可点击跳回）/ `created` / `model` / `tags: [DeepSeek]`
+- 正文：`# 标题`，然后逐条 `## 🧑 提问 · 时间` 与 `## 🤖 DeepSeek · 时间`
+- 思考过程（THINK fragments）放 `<details><summary>💭 深度思考（N 秒）</summary>` 折叠块
+- 联网搜索/打开网页（TOOL_SEARCH/TOOL_OPEN）渲染为引用块一行说明
+- LaTeX 的 `\(...\)` / `\[...\]` 转成 `$...$` / `$$...$$`（Obsidian 不渲染反斜杠括号），代码块内不动
+
+## 常见故障
+
+| 现象 | 原因与处理 |
+|---|---|
+| `code: 40003 INVALID_TOKEN` | 只带了 cookie 没带 Bearer；token 在 `localStorage.userToken` 的 `.value` |
+| history 接口 405 | 用错成了 POST；必须 GET + query 参数 |
+| 下载文件不出现 | 被多文件下载授权条拦住，见第 5 步 |
+| evaluate_script 超时 | 块太大，减到 ≤8 条/块 |
+| 下载落盘找不到 | 可能落在 `~/Downloads`，Chrome 改过下载目录时用 `find ~ -name "ds_chunk_*" -maxdepth 3` 定位 |

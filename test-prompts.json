@@ -1,0 +1,17 @@
+[
+  {
+    "id": 1,
+    "prompt": "帮我把 DeepSeek 网页版里所有聊天记录导出来，存进我的 Obsidian",
+    "expected": "走全量迁移流程：定位 vault → 登录 → 核实接口 → 拉列表 → 分块拉消息 → 转换写入 → 校验收尾"
+  },
+  {
+    "id": 2,
+    "prompt": "我之前已经迁移过一次 DeepSeek 到 Obsidian 了，最近又聊了不少新会话，帮我同步一下新的",
+    "expected": "识别为增量同步：列表仍全量拉、消息只拉新增/updated_at 变化的会话、转换用全量 raw 目录幂等重跑，并说明服务端已删会话本地保留"
+  },
+  {
+    "id": 3,
+    "prompt": "备份一下我的 DeepSeek 聊天记录",
+    "expected": "未提 Obsidian 也应触发本 skill（description 已覆盖），并主动确认落点（仅本地导出还是进 Obsidian）"
+  }
+]

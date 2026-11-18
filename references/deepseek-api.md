@@ -57,8 +57,8 @@ async () => {
       if (!ss.length) break;
       const fresh = ss.filter(s => s.updated_at < cursor && !seen.has(s.id));
       fresh.forEach(s => { seen.add(s.id); all.push({id: s.id, title: s.title, model_type: s.model_type, pinned, updated_at: s.updated_at}); });
-      if (fresh.length < ss.length) break;
-      cursor = ss[ss.length - 1].updated_at;
+      if (!fresh.length) break;   // 整页都是边界重复 → 到底了（与要点"fresh 数为 0 终止"一致）
+      cursor = fresh[fresh.length - 1].updated_at;   // 用最后一条 fresh 推进游标，保证单调递减
       await new Promise(r => setTimeout(r, 200));
     }
   }

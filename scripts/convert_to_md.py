@@ -12,7 +12,9 @@ Output (into <out_dir>):
 Usage: python3 -I convert_to_md.py <raw_dir> <out_dir>
 
 Requires Python >= 3.9. Idempotent: re-running regenerates identical filenames,
-so incremental syncs simply add files for new sessions.
+so incremental syncs simply add files for new sessions. Records are deduped by
+session id keeping the copy with the latest message timestamp, so re-pulled
+(updated) sessions in new chunks safely override their stale copies in old ones.
 """
 import datetime
 import json
@@ -136,6 +138,17 @@ def main() -> None:
     records = []
     for p in sorted(RAW.glob("ds_chunk_*.json")):
         records.extend(json.loads(p.read_text()))
+    # dedupe by session id: incremental syncs re-pull updated sessions into
+    # new chunks while old chunks still hold stale copies of the same id
+    def last_ts(rec: dict) -> float:
+        ts = [m.get("inserted_at") or 0 for m in (rec.get("messages") or [])]
+        return max(ts) if ts else -1.0
+    latest: dict = {}
+    for rec in records:
+        sid = (rec.get("session") or {}).get("id") or ""
+        if sid not in latest or last_ts(rec) >= last_ts(latest[sid]):
+            latest[sid] = rec
+    records = list(latest.values())
     if not records:
         print("ERROR: no chunk files found in", RAW)
         sys.exit(1)

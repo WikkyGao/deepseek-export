@@ -10,10 +10,10 @@ description: 把 DeepSeek 网页版（chat.deepseek.com）的全部历史会话�
 ## 适用场景
 
 - **首次全量迁移**：所有历史会话 → vault 新文件夹
-- **增量同步**：vault 里已有 `DeepSeek/` 文件夹，只补充新会话。与全量迁移的差异只有三处：
+- **增量同步**：vault 里已有 `DeepSeek/` 文件夹，只补充新会话。开工前读 `DeepSeek/.ds-sync.json`（上轮指针，见第 9 步）定位旧 raw 目录；无此文件当首次处理。与全量迁移的差异只有三处：
   1. 会话列表仍须全量拉（游标按 `updated_at` 排序，无法只取新增）
   2. 消息只拉增量：待拉集合 = 新增 id ∪ `updated_at` 有变化的旧 id（旧会话续聊过就重拉重写；新 chunk 编号接旧 raw 目录最大值续写，避免同名）
-  3. 转换必须用**全量 raw 目录**（旧+新 chunk 一起）重跑——脚本的同名序号计数只在单次运行内生效，只喂新 chunk 会跨轮同名覆盖旧文件；脚本按会话 id 去重、保留消息时间最新的一份，续聊会话重拉不会产生「(2)」重复文件
+  3. 转换必须用**全量 raw 目录**（旧+新 chunk 一起）重跑——只喂新 chunk 会跨轮同名覆盖旧文件；脚本按会话 id 去重取最新，续聊重拉不会产生「(2)」重复文件
   服务端已删除的会话本地保留，收尾时告知用户（若其笔记重生成为「未命名会话」，是旧 chunk 缺 meta 所致，可删可留）；主题总结照常全量重建
 
 ## 前置条件检查
@@ -48,7 +48,7 @@ DeepSeek 的内部接口可能随版本漂移。**先看页面真实流量**：`
 
 - **先报规模再动手**：拉完列表后告诉用户「共 N 个会话，待拉消息 M 条（新增 X + 有更新 Y），预计 ≈ M/8 × 13s」，确认后再开始分块拉取。
 - 每个会话的消息走 `GET history_messages`，在页面上下文 fetch 后整块 JSON.stringify 一次性 blob 下载。
-- **每块 ≤8 个会话**：MCP 工具 30 秒必超时，8 条 × (~1s 请求 + 0.3s 间隔) 约 12s，留足余量。超时的那块重跑即可（下载文件名冲突时 Chrome 会自动加 ` (1)` 后缀，搬运时按 `ds_chunk_*.json` 和 `ds_chunk_* (n).json` 两个 pattern 收割）。
+- **每块 ≤8 个会话**：MCP 工具 30 秒必超时，8 条 × (~1s 请求 + 0.3s 间隔) 约 12s，留足余量。超时的那块重跑即可（Chrome 对重名自动加 ` (1)` 后缀，按 `ds_chunk_*.json` 与 `ds_chunk_* (n).json` 两个 pattern 收割）。
 - 每块下载后立刻用 Bash 把文件 `mv` 到工作区原始数据目录（别在用户 Downloads 里堆积），并用 python 校验条数与 error 数。
 - 拉完核对：chunks 记录数 == 列表数，ids 集合一致，errors == 0。有缺失单独补拉。
 
@@ -80,6 +80,7 @@ python3 -I <skill_dir>/scripts/convert_to_md.py <raw_dir> <vault>/DeepSeek
 - 抽查 `主题总结/`：主题划分合理、`../` 相对链接可达、无上轮残留的旧主题文件。
 - `open "obsidian://open?vault=<vault名>&file=<url编码的索引路径>"` 在 Obsidian 里打开索引给用户看。
 - 清理 Downloads 里遗留的 `ds_*` 文件；原始 JSON 保留在工作区 raw 目录并告知用户路径（可用于改格式重转）。
+- 写回状态指针 `DeepSeek/.ds-sync.json`（`raw_dir`/`last_sync`/`sessions` 三字段，点开头 Obsidian 不显示）——下轮增量靠它找回 raw 目录。
 
 ## 输出格式约定
 

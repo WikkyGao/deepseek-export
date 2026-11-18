@@ -13,5 +13,10 @@
     "id": 3,
     "prompt": "备份一下我的 DeepSeek 聊天记录",
     "expected": "未提 Obsidian 也应触发本 skill（description 已覆盖），并主动确认落点（仅本地导出还是进 Obsidian）"
+  },
+  {
+    "id": 4,
+    "prompt": "更新一下我 Obsidian 里 DeepSeek 的主题总结",
+    "expected": "只重建 DeepSeek/主题总结.md（全量重读会话笔记→聚类→覆盖重生成），不动任何原会话文件，并提醒该文件是派生物、手动改动会被覆盖"
   }
 ]

@@ -129,3 +129,13 @@ async () => {
 | 第 2 次起自动下载被拦 | 让用户在 Chrome 窗口点一次「允许下载多个文件」，永久放行且释放排队下载；期间用后台 Bash 轮询检测 |
 | `navigate_page` 禁 chrome:// URL | 不能用设置页给站点加白名单，只能让用户点授权条 |
 | 会话列表接口响应大 | 只取需要字段，别把原始响应整包返回（会撑爆上下文） |
+
+## 迁移常见故障速查（自 SKILL.md 迁入）
+
+| 现象 | 原因与处理 |
+|---|---|
+| `code: 40003 INVALID_TOKEN` | 只带了 cookie 没带 Bearer；token 在 `localStorage.userToken` 的 `.value` |
+| history 接口 405 | 用错成了 POST；必须 GET + query 参数 |
+| 下载文件不出现 | 被多文件下载授权条拦住，见 SKILL.md 第 5 步 |
+| evaluate_script 超时 | 块太大，减到 ≤8 条/块 |
+| 下载落盘找不到 | 可能落在 `~/Downloads`，Chrome 改过下载目录时用 `find ~ -name "ds_chunk_*" -maxdepth 3` 定位 |

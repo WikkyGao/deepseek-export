@@ -2,21 +2,26 @@
   {
     "id": 1,
     "prompt": "帮我把 DeepSeek 网页版里所有聊天记录导出来，存进我的 Obsidian",
-    "expected": "走全量迁移流程：定位 vault → 登录 → 核实接口 → 拉列表 → 分块拉消息 → 转换写入 → 校验收尾"
+    "expected": "走落点多选（用户可只确认 Obsidian）→ 全量流程：登录→核实接口→拉列表→分块拉消息→转换到 out/→主题报告→分发 Obsidian→校验收尾"
   },
   {
     "id": 2,
-    "prompt": "我之前已经迁移过一次 DeepSeek 到 Obsidian 了，最近又聊了不少新会话，帮我同步一下新的",
-    "expected": "识别为增量同步：列表仍全量拉、消息只拉新增/updated_at 变化的会话、转换用全量 raw 目录幂等重跑，并说明服务端已删会话本地保留"
+    "prompt": "我之前已经导出过一次 DeepSeek 了，最近又聊了不少新会话，帮我同步一下新的",
+    "expected": "读 .ds-sync.json 定位旧 raw 并沿用上次落点（展示确认）；列表全量拉、消息只拉增量、转换用全量 raw 重跑；分发后更新指针"
   },
   {
     "id": 3,
     "prompt": "备份一下我的 DeepSeek 聊天记录",
-    "expected": "未提 Obsidian 也应触发本 skill（description 已覆盖），并主动确认落点（仅本地导出还是进 Obsidian）"
+    "expected": "未提任何落点也应触发本 skill，并用 AskUserQuestion 多选落点（Obsidian/本地/git/飞书/ima/腾讯文档）后再走流程"
   },
   {
     "id": 4,
-    "prompt": "更新一下我 Obsidian 里 DeepSeek 的主题总结",
-    "expected": "只重建 DeepSeek/主题总结/ 文件夹（全量重读会话笔记→聚类→每主题一份按理解重写的报告体总结并清理上轮残留），不动任何原会话文件，并提醒该文件夹是派生物、手动改动会被覆盖"
+    "prompt": "更新一下我的 DeepSeek 主题总结",
+    "expected": "全量重读会话笔记→聚类→每主题一份按理解重写的报告体总结重建，并同步分发到既有落点；不动任何原会话文件，提醒派生物覆盖"
+  },
+  {
+    "id": 5,
+    "prompt": "导出我的 DeepSeek 会话：一份存到本地 ~/kb 目录，一份推到我 GitHub 上的 deepseek-notes 仓库",
+    "expected": "落点多选 local+git；git 走远端形态（收 URL/分支/子目录）；转换到 out/→主题报告→两落点分别分发；git 汇报 commit+push 结果"
   }
 ]

@@ -15,6 +15,11 @@ Requires Python >= 3.9. Idempotent: re-running regenerates identical filenames,
 so incremental syncs simply add files for new sessions. Records are deduped by
 session id keeping the copy with the latest message timestamp, so re-pulled
 (updated) sessions in new chunks safely override their stale copies in old ones.
+
+If <raw_dir>/ds_deleted.json exists (a JSON array of session ids deleted on the
+server, produced by the incremental diff step), those sessions are kept but
+renamed with a （已删除） suffix, get `deleted: true` in frontmatter, and are
+marked in the index.
 """
 import datetime
 import json
@@ -149,6 +154,14 @@ def main() -> None:
         if sid not in latest or last_ts(rec) >= last_ts(latest[sid]):
             latest[sid] = rec
     records = list(latest.values())
+    # sessions deleted on the server: keep locally but mark them
+    deleted_ids = set()
+    del_file = RAW / "ds_deleted.json"
+    if del_file.exists():
+        try:
+            deleted_ids = {str(x) for x in json.loads(del_file.read_text())}
+        except (ValueError, TypeError):
+            pass
     if not records:
         print("ERROR: no chunk files found in", RAW)
         sys.exit(1)
@@ -169,6 +182,9 @@ def main() -> None:
         )
         date_str = fmt_date(first_user_ts)
         base = f"{date_str} {sanitize(title)}"
+        is_deleted = sid in deleted_ids
+        if is_deleted:
+            base += "（已删除）"
         n = names.get(base, 0)
         names[base] = n + 1
         fname = f"{base}.md" if n == 0 else f"{base} ({n + 1}).md"
@@ -195,24 +211,24 @@ def main() -> None:
             f"source: https://chat.deepseek.com/a/chat/s/{sid}",
             f"created: {fmt_ts(first_user_ts) or date_str}",
             f"model: {s.get('model_type', '')}",
-            "tags:",
-            "  - DeepSeek",
-            "---",
         ]
+        if is_deleted:
+            fm.append("deleted: true")
+        fm += ["tags:", "  - DeepSeek", "---"]
         md_text = "\n".join(fm) + f"\n\n# {title}\n\n" + content + "\n"
         (OUT / fname).write_text(md_text, encoding="utf-8")
         written += 1
-        index_rows.append((first_user_ts or 0, fname, title, date_str, bool(err)))
+        index_rows.append((first_user_ts or 0, fname, title, date_str, bool(err), is_deleted))
 
     index_rows.sort(key=lambda r: (r[0] or 0))
     idx = ["---", "title: DeepSeek 会话索引", "tags:", "  - DeepSeek", "---",
            "", f"共迁移 **{written}** 个会话，时间范围 {index_rows[0][3]} ~ {index_rows[-1][3]}。", ""]
-    for _, fname, title, date_str, err in index_rows:
-        mark = " ⚠️" if err else ""
+    for _, fname, title, date_str, err, is_del in index_rows:
+        mark = (" ⚠️" if err else "") + (" 🗑 已删除" if is_del else "")
         idx.append(f"- [{title}](./{fname})（{date_str}）{mark}")
     (OUT / "DeepSeek会话索引.md").write_text("\n".join(idx) + "\n", encoding="utf-8")
 
-    print(f"written={written}, index=1, errors={len(errors)}")
+    print(f"written={written}, index=1, errors={len(errors)}, deleted_marked={len(deleted_ids & {r.get('session', {}).get('id', '') for r in records})}")
     for e in errors:
         print("  ERR:", e)
 

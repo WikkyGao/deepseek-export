@@ -2,6 +2,10 @@
 
 > SKILL.md 第 1/9 步引用本文件。原则：**任一落点失败不阻断其他落点**；无公开 API 的落点固定走「本地导入包 + 人工指引」降级，不做浏览器自动化硬写。
 
+### 已删除会话的落点清理（obsidian/local/git 通用）
+
+`raw/ds_deleted.json` 里的会话会被脚本改名为「…（已删除）.md」，分发前先清理落点中**改名前的旧文件**（避免新旧并存）：对每个已删 sid，在目标目录内 `grep -rl "/s/<sid>" <目标目录> --include="*.md"` 找到旧文件删除（只限本 skill 生成的目标目录，不动其他文件）。
+
 ## obsidian（全自动）
 
 - 读 `~/Library/Application Support/obsidian/obsidian.json`，取 `"open": true` 的 vault 路径；多个且不确定时问用户。

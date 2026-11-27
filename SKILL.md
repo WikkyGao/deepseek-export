@@ -2,7 +2,7 @@
 name: deepseek-export
 slug: deepseek-export
 displayName: DeepSeek 会话导出与知识库分发
-version: 2.0.0
+version: 2.1.0
 description: 把 DeepSeek 网页版（chat.deepseek.com）的全部历史会话批量导出为 Markdown，并分发到一个或多个知识库落点：Obsidian、本地目录、Git 仓库、飞书文档、腾讯 ima、腾讯文档，支持多选。也支持之后增量同步新会话。当用户提到导出/迁移/备份 DeepSeek 聊天记录、把 DeepSeek 会话变成笔记、存到本地/Obsidian/git/飞书/ima/腾讯文档/知识库时使用——即使用户没有明确说"批量"。
 ---
 
@@ -15,9 +15,9 @@ description: 把 DeepSeek 网页版（chat.deepseek.com）的全部历史会话�
 - **首次全量导出**：所有历史会话 → 选中的落点
 - **增量同步**：读 `.ds-sync.json`（上轮指针，含 `raw_dir` 与上次落点选择）定位旧 raw 目录并沿用落点；无此文件当首次处理。与全量的差异只有三处：
   1. 会话列表仍须全量拉（游标按 `updated_at` 排序，无法只取新增）
-  2. 消息只拉增量：待拉集合 = 新增 id ∪ `updated_at` 有变化的旧 id（旧会话续聊过就重拉重写；新 chunk 编号接旧 raw 目录最大值续写，避免同名）
+  2. 消息只拉增量：待拉集合 = 新增 id ∪ `updated_at` 有变化的旧 id（**续聊即重拉重写，新消息自动并入本地笔记与主题报告**；新 chunk 编号接旧 raw 最大值续写避免同名）
   3. 转换必须用**全量 raw 目录**重跑——只喂新 chunk 会跨轮同名覆盖；脚本按会话 id 去重取最新，续聊重拉不会产生「(2)」重复文件
-  服务端已删除的会话本地保留，收尾时告知用户（若其笔记重生成为「未命名会话」，是旧 chunk 缺 meta 所致，可删可留）；主题报告照常全量重建
+  服务端已删的会话**本地保留并打标**：拉完列表后 diff 新旧 `ds_sessions.json` 得已删 id 集合，写入 `raw/ds_deleted.json`，脚本自动在文件名/索引加「（已删除）」、frontmatter 加 `deleted: true`（首次跳过；「未命名会话」为旧 chunk 缺 meta，可删可留）；主题报告照常全量重建，引用已删会话时同样标注
 
 ## 前置条件检查
 
@@ -29,7 +29,7 @@ description: 把 DeepSeek 网页版（chat.deepseek.com）的全部历史会话�
 
 ### 1. 选择落点（多选）
 
-用 `AskUserQuestion` multiSelect 让用户勾选落点：Obsidian / 本地目录 / Git 仓库 / 飞书文档 / 腾讯 ima / 腾讯文档。文件型落点逐个收集参数：Obsidian = vault + 目标文件夹（默认 `DeepSeek/`）；本地 = 目录路径；git = 形态（远端 URL + 分支 / 本地路径）+ 仓库内子目录（默认 `DeepSeek/`）。选中 ima 或腾讯文档时明示：**无公开上传 API，走「本地导入包 + 人工导入指引」降级模式**。各落点参数、分发命令与失败处理见 [references/destinations.md](references/destinations.md)。
+用 `AskUserQuestion` multiSelect 让用户勾选落点：Obsidian / 本地目录 / Git 仓库 / 飞书文档 / 腾讯 ima / 腾讯文档。文件型落点逐个收集参数：Obsidian = vault + 目标文件夹（默认 `DeepSeek/`）；本地 = 目录路径；git = 形态（远端 URL + 分支 / 本地路径）+ 仓库内子目录（默认 `DeepSeek/`）。ima/腾讯文档无公开上传 API，选中即明示降级为「导入包+人工指引」。各落点细则见 [references/destinations.md](references/destinations.md)。
 
 ### 2. 打开 DeepSeek 并等登录
 
@@ -37,7 +37,7 @@ description: 把 DeepSeek 网页版（chat.deepseek.com）的全部历史会话�
 
 ### 3. 先核实接口，再动手（重要）
 
-DeepSeek 的内部接口可能随版本漂移。**先看页面真实流量**：`list_network_requests`（filter xhr/fetch）找到会话列表接口和鉴权头，再 `get_network_request` 看请求头和响应结构。已知 2026-11 可用版本（含 JS 模板与坑位）在 [references/deepseek-api.md](references/deepseek-api.md)，动手前必读；现场与文档不一致时以现场为准。
+DeepSeek 内部接口可能随版本漂移。**先看页面真实流量**：`list_network_requests`（filter xhr/fetch）找到会话列表接口和鉴权头，再 `get_network_request` 看请求头和响应结构。已知 2026-11 可用版本（含 JS 模板与坑位）在 [references/deepseek-api.md](references/deepseek-api.md)，动手前必读；不一致时以现场为准。
 
 ### 4. 拉取会话列表
 
@@ -51,15 +51,15 @@ DeepSeek 的内部接口可能随版本漂移。**先看页面真实流量**：`
 
 - **先报规模再动手**：拉完列表后告诉用户「共 N 个会话，待拉消息 M 条（新增 X + 有更新 Y），预计 ≈ M/8 × 13s」，确认后再开始分块拉取。
 - 每个会话的消息走 `GET history_messages`，在页面上下文 fetch 后整块 JSON.stringify 一次性 blob 下载。
-- **每块 ≤8 个会话**：MCP 工具 30 秒必超时，8 条 × (~1s 请求 + 0.3s 间隔) 约 12s，留足余量。超时的那块重跑即可（Chrome 对重名自动加 ` (1)` 后缀，按 `ds_chunk_*.json` 与 `ds_chunk_* (n).json` 两个 pattern 收割）。
-- 每块下载后立刻用 Bash 把文件 `mv` 到 raw 目录（别在用户 Downloads 里堆积），并用 python 校验条数与 error 数。
+- **每块 ≤8 个会话**：8 条 × ~1.3s ≈ 12s，给 30s 上限留足余量。超时的那块重跑即可（Chrome 对重名自动加 ` (1)` 后缀，按 `ds_chunk_*.json` 与 `ds_chunk_* (n).json` 两个 pattern 收割）。
+- 每块落盘立刻 `mv` 进 raw 目录（别堆在 Downloads），python 校验条数与 error 数。
 - 拉完核对：chunks 记录数 == 列表数，ids 集合一致，errors == 0。有缺失单独补拉。
 
 ### 7. 转换到 canonical out 目录
 
 增量场景先确认再执行：转换重跑会**覆盖同名笔记**，落点里手动改过的内容会被吞，需要保留的先备份；确认后第 7-9 步连跑，不再分别询问。全量首跑直接执行。
 
-用本 skill 自带脚本（**必须加 `-I`** 运行，这是本环境的安全要求；`<skill_dir>` = 本 skill 安装目录）：
+用自带脚本（**必须 `-I`** 运行，安全要求；`<skill_dir>` = 本 skill 安装目录）：
 
 ```bash
 python3 -I <skill_dir>/scripts/convert_to_md.py <raw_dir> out/
@@ -83,8 +83,8 @@ python3 -I <skill_dir>/scripts/convert_to_md.py <raw_dir> out/
 ### 10. 校验收尾
 
 - 抽查 md（frontmatter/问答分节/思考块）与 `主题总结/`（划分合理、`../` 链接可达、无上轮残留）。
-- 落点验证：Obsidian `open "obsidian://open?vault=…&file=…"` 打开索引；git 汇报 commit/push 结果；飞书列出创建的文档链接。
-- 清理 Downloads 遗留的 `ds_*`；raw 与 out 保留在工作区并告知路径（可用于改格式重转）。
+- 落点验证：Obsidian `open "obsidian://open?…"` 打开索引；git 汇报 push 结果；飞书列出文档链接。
+- 清理 Downloads 遗留 `ds_*`；raw 与 out 留在工作区并告知路径（可改格式重转）。
 - 写指针 `.ds-sync.json`（`raw_dir`/`last_sync`/`sessions`/`destinations` 四字段）到第一个文件型落点与 `out/` 双写容灾——下轮增量找回 raw 并沿用落点。
 
 ## 输出格式约定

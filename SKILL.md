@@ -2,7 +2,7 @@
 name: deepseek-export
 slug: deepseek-export
 displayName: DeepSeek 会话导出与知识库分发
-version: 2.1.0
+version: 2.1.1
 description: 把 DeepSeek 网页版（chat.deepseek.com）的全部历史会话批量导出为 Markdown，并分发到一个或多个知识库落点：Obsidian、本地目录、Git 仓库、飞书文档、腾讯 ima、腾讯文档，支持多选。也支持之后增量同步新会话。当用户提到导出/迁移/备份 DeepSeek 聊天记录、把 DeepSeek 会话变成笔记、存到本地/Obsidian/git/飞书/ima/腾讯文档/知识库时使用——即使用户没有明确说"批量"。
 ---
 
